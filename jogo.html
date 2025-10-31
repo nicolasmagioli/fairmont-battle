@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Fairmont Battle Colorido</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#0f0f0f;
+    --panel:#1a1a1a;
+    --muted:#9aa0a6;
+    --text:#ececec;
+    --accent:#bdbdbd;
+    --hp-bg:#222;
+    --hp-fill:linear-gradient(90deg,#ddd,#fff);
+  }
+  body{
+    margin:0; font-family:Inter, "Segoe UI", Roboto, Arial, sans-serif;
+    background:var(--bg); color:var(--text); padding:22px; text-align:center;
+  }
+  h1{ margin:6px 0 2px; letter-spacing:2px; font-weight:700; }
+  p.lead{ color:var(--muted); margin-top:0; margin-bottom:14px; font-size:14px;}
+  
+  /* Seleção de personagens */
+  #selecao{
+    display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    max-width:980px; margin:14px auto;
+  }
+  .card{
+    background:var(--panel); border-radius:10px; padding:10px; cursor:pointer;
+    box-shadow: 0 6px 18px rgba(255,255,255,0.02); transition:transform .12s, background .12s;
+  }
+  .card:hover{ transform:translateY(-6px); background:#262626; }
+  .card.selected-player{ outline:3px solid #4caf50; }
+  .card.selected-enemy{ outline:3px solid #f44336; }
+  .card img{ width:100%; height:108px; object-fit:cover; border-radius:8px; filter:none; opacity:1; }
+  .attrs{ text-align:left; color:var(--muted); font-size:13px; margin-top:8px; }
+
+  .controls{ margin:14px 0; }
+  button{
+    background:#222; color:var(--text); border:1px solid #333; padding:10px 12px; border-radius:8px;
+    margin:6px; cursor:pointer; font-weight:600;
+  }
+  button:hover:not(:disabled){ background:#2a2a2a; }
+  button:disabled{ opacity:.45; cursor:default; }
+
+  /* Arena */
+  #arena{ display:none; max-width:920px; margin:18px auto; background:var(--panel); padding:14px; border-radius:10px; text-align:left; }
+  .match-top{ display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .fighters{ display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:18px;}
+  .fighter-box{ width:45%; background:#121212; padding:12px; border-radius:10px; display:flex; gap:12px; align-items:center; flex-direction:column; }
+  .fighter-card{ width:100%; border-radius:8px; overflow:hidden; }
+  .fighter-card img{ width:100%; object-fit:cover; border-radius:8px; transition: transform .2s; }
+  .attack-forward img{ transform:translateY(-10px) scale(1.05); }
+  .hit-flash img{ filter: drop-shadow(0 6px 18px rgba(255,0,0,0.5)) saturate(1.5); transform:scale(1.08); }
+  .defend-flash img{ filter: drop-shadow(0 6px 18px rgba(0,255,255,0.3)); transform:scale(1.04); }
+  .info{ flex:1; color:var(--muted); font-size:13px; margin-top:6px; }
+
+  .hpbar{ height:10px; background:var(--hp-bg); border-radius:8px; overflow:hidden; margin-top:8px; width:80%; }
+  .hpfill{ height:100%; background:var(--hp-fill); width:100%; transition:width .3s linear; }
+
+  .vs { text-align:center; color:var(--muted); font-weight:700; margin-top:8px; margin-bottom:8px; }
+
+  #log{ background:#0b0b0b; margin-top:12px; padding:10px; border-radius:8px; min-height:120px; max-height:260px; overflow:auto; font-family:ui-monospace, "Courier New", monospace; color:#e6e6e6; font-size:13px; white-space:pre-line; }
+
+  @media (max-width:640px){
+    .fighters{ flex-direction:column; gap:10px; }
+    .fighter-box{ width:100%; }
+  }
+</style>
+</head>
+<body>
+
+<h1>FAIRMONT BATTLE</h1>
+<p class="lead">Escolha seu personagem e adversário — HP = 5. Visual colorido, animação 1s por rodada.</p>
+
+<div id="selecao"></div>
+
+<div class="controls">
+  <button id="startBtn" disabled onclick="iniciarBatalha()">Iniciar</button>
+  <button id="autoBtn" disabled onclick="toggleAuto()">Auto: OFF</button>
+  <button onclick="resetTudo()">Reset</button>
+</div>
+
+<div id="arena">
+  <div class="match-top">
+    <div><strong id="titulo">—</strong></div>
+    <div style="text-align:right">
+      <button id="roundBtn" onclick="proximaRodadaButton()">Rodada</button>
+    </div>
+  </div>
+
+  <div class="fighters">
+    <div class="fighter-box" id="box1">
+      <div class="fighter-card" id="card1">
+        <img src="" alt="Player">
+      </div>
+      <div class="info">
+        Bonus: <span id="bonus1" class="bonus"></span>
+        <div class="hpbar"><div id="hpfill1" class="hpfill"></div></div>
+        HP: <span id="hp1"></span>/5
+      </div>
+    </div>
+
+    <div class="fighter-box" id="box2">
+      <div class="fighter-card" id="card2">
+        <img src="" alt="Enemy">
+      </div>
+      <div class="info">
+        Bonus: <span id="bonus2" class="bonus"></span>
+        <div class="hpbar"><div id="hpfill2" class="hpfill"></div></div>
+        HP: <span id="hp2"></span>/5
+      </div>
+    </div>
+  </div>
+
+  <div class="vs">— AÇÃO —</div>
+
+  <div id="log">Log de combate aparecerá aqui.</div>
+</div>
+
+<script>
+const personagens = [
+  { nome:"Netto",forca:5,agilidade:5,inteligencia:5,bonus:10,ferramenta:"Essa porra é minha", img:"https://img.cancaonova.com/cnimages/canais/uploads/sites/6/2012/10/formacao_por-que-temos-medo-de-deus.jpg" },
+  { nome:"Santiago",forca:4,agilidade:8,inteligencia:1,bonus:5,ferramenta:"Pó da Felicidade", img:"https://chatgpt.com/backend-api/estuary/public_content/enc/eyJpZCI6Im1fNjkwNGYyNDM3ZmI4ODE5MWIyYzgwMWRkNzI1MmQyOGE6ZmlsZV8wMDAwMDAwMDliNTg2MjMwYjNhYjVjMDIxZmY0NTUyYyIsInRzIjoiMjAzOTIiLCJwIjoicHlpIiwiY2lkIjoiMSIsInNpZyI6IjYxN2ZmOTNlNTQ2MTFhMDFiYTg5OWZkY2Q2NWM0Y2YyMDFmMGFkOWVkMmQzNTNmOTQ5NDY4MGQ3ZDIzNjAxZWUiLCJ2IjoiMCIsImdpem1vX2lkIjpudWxsLCJjcCI6bnVsbCwibWEiOm51bGx9" },
+  { nome:"Salgueiro",forca:2,agilidade:2,inteligencia:6,bonus:5,ferramenta:"Carteira de Trabalho", img:"https://as1.ftcdn.net/jpg/05/65/50/28/1000_F_565502810_22GmgqWQnAAhuZaR9qMpBxhRmbhMoWeQ.jpg" },
+  { nome:"Lucia SPA",forca:3,agilidade:4,inteligencia:3,bonus:4,ferramenta:"Massagem Erótica", img:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRJ3jHPsgH2R6Ag2oez1yYGhUrzTKVTwbuv-w&s" },
+  { nome:"Fabio Rodas",forca:1,agilidade:1,inteligencia:8,bonus:3,ferramenta:"Puxar o fio da internet", img:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRi_xTUF43LITFjdEVbeUlDnQUmFZ23Mz-29Q&s" },
+  { nome:"Aline",forca:4,agilidade:4,inteligencia:2,bonus:5,ferramenta:"Contato de Caxias", img:"https://i0.wp.com/www.bocadaforte.com.br/wp-content/uploads/2017/03/Foto-Arquivo2FMc-Carol.jpg?fit=960%2C640&ssl=1" },
+  { nome:"Marina",forca:1,agilidade:4,inteligencia:5,bonus:1,ferramenta:"Barrigada Musical", img:"https://s3.glbimg.com/v1/AUTH_35862ca5c6ab48b992baf1f1b4f7062e/m-extra-globo-com/incoming/18965541-2f2-869/w488h275-PROP/pole01.jpg" },
+  { nome:"Anderson",forca:5,agilidade:5,inteligencia:0,bonus:3,ferramenta:"BBB", img:"https://s2-g1.glbimg.com/oQkh9RvVno32h68-r06gXaPoskI=/0x0:984x554/984x0/smart/filters:strip_icc()/i.s3.glbimg.com/v1/AUTH_59edd422c0c84a879bd37670ae4f538a/internal_photos/bs/2023/q/Q/pAo4MYTy2WU6K4pqNpTw/bbb.jpeg" },
+  { nome:"Nagy",forca:5,agilidade:2,inteligencia:3,bonus:4,ferramenta:"Cigarro e Whisky", img:"https://www.shutterstock.com/image-photo/portrait-man-smoking-cigar-600w-39893308.jpg" },
+  { nome:"Todescato",forca:4,agilidade:5,inteligencia:1,bonus:2,ferramenta:"Processo", img:"https://media.istockphoto.com/id/1447792101/photo/gay-arab-man-together-face-to-face.jpg?s=170667a&w=0&k=20&c=2o16zJvCHWQFzzD6_IU5mFLZi9CaEGeMiGcVnMeintI=" }
+];
+
+let player=null, enemy=null, php=5, ehp=5;
+let auto=false, timer=null;
+const roundDuration = 1000;
+
+// render selection
+function renderSelecao(){
+  const sel = document.getElementById('selecao');
+  sel.innerHTML='';
+  personagens.forEach((p)=>{
+    const card = document.createElement('div');
+    card.className='card';
+    card.innerHTML = `<img src="${p.img}" alt="${p.nome}"><div style="margin-top:8px; font-weight:700">${p.nome}</div><div class="attrs"><span style="color:var(--muted)">Bonus: <strong>${p.ferramenta}</strong></span></div>`;
+    
+    card.onclick = ()=>{
+      if(!player){
+        player=p; card.classList.add('selected-player');
+      } else if(!enemy && p!==player){
+        enemy=p; card.classList.add('selected-enemy');
+      } else if(p===player){
+        player=null; card.classList.remove('selected-player');
+      } else if(p===enemy){
+        enemy=null; card.classList.remove('selected-enemy');
+      }
+      document.getElementById('startBtn').disabled = !(player && enemy);
+    }
+    sel.appendChild(card);
+  });
+}
+renderSelecao();
+
+// start battle
+function iniciarBatalha(){
+  if(!player || !enemy) return;
+  php=5; ehp=5;
+  document.getElementById('arena').style.display='block';
+  document.getElementById('titulo').textContent = `${player.nome} vs ${enemy.nome}`;
+
+  document.getElementById('card1').querySelector('img').src = player.img;
+  document.getElementById('card2').querySelector('img').src = enemy.img;
+
+  document.getElementById('bonus1').textContent = player.bonus;
+  document.getElementById('bonus2').textContent = enemy.bonus;
+
+  atualizarHPUI();
+  log(`O combate começa: ${player.nome} enfrenta ${enemy.nome}.\n`);
+  document.getElementById('autoBtn').disabled=false;
+}
+
+// ações
+function escolherAcao(p){
+  const total = (p.forca + p.agilidade + p.inteligencia) || 1;
+  const r = Math.random()*total;
+  if(r<p.forca) return 'forca';
+  if(r<p.forca+p.agilidade) return 'agilidade';
+  return 'inteligencia';
+}
+
+function julgar(a,b){
+  if(a===b) return 0;
+  if((a==='forca' && b==='agilidade')||(a==='agilidade' && b==='inteligencia')||(a==='inteligencia' && b==='forca')) return 1;
+  return -1;
+}
+
+function calcularDano(atacante, defensor){
+  let dano=1;
+  const critChance=Math.pow(atacante.bonus/10,1.3);
+  const defChance=Math.pow(defensor.bonus/12,1.3);
+  let crit=false, defended=false;
+  if(Math.random()<critChance){ dano+=Math.random()<0.5?1:2; crit=true; }
+  if(Math.random()<defChance){ dano=Math.random()<0.5?0:1; defended=true; }
+  return {dano, crit, defended};
+}
+
+function proximaRodada(){
+  if(!player || !enemy) return;
+  if(php<=0 || ehp<=0) return;
+
+  const a1 = escolherAcao(player);
+  const a2 = escolherAcao(enemy);
+  const resultado = julgar(a1,a2);
+
+  if(resultado===0){ narrarEmpate(); return; }
+
+  const atacante = resultado===1 ? player:enemy;
+  const defensor = resultado===1 ? enemy:player;
+  const atkIsPlayer = atacante===player;
+
+  const atkCard = atkIsPlayer ? document.getElementById('card1') : document.getElementById('card2');
+  const defCard = atkIsPlayer ? document.getElementById('card2') : document.getElementById('card1');
+
+  atkCard.classList.add('attack-forward');
+  setTimeout(()=>defCard.classList.add('hit-flash'),120);
+
+  setTimeout(()=>{
+    const {dano, crit, defended} = calcularDano(atacante,defensor);
+    if(atkIsPlayer) ehp=Math.max(0,ehp-dano); else php=Math.max(0,php-dano);
+
+    const acoes = ["avança com contundência.","lança um golpe surpreendente.","executa um movimento preciso.","busca uma abertura na defesa.","desferre um ataque veloz."];
+    log(`⚔️ ${atacante.nome} ${acoes[Math.floor(Math.random()*acoes.length)]}`);
+    if(crit) log(`💥 ${atacante.ferramenta} brilha — ataque devastador! (+${dano-1} extra)`);
+    if(defended) log(`🛡️ ${defensor.ferramenta} reage e reduz o impacto!`);
+    log(`${atacante.nome} causa ${dano} de dano.\n`);
+
+    atualizarHPUI();
+    atkCard.classList.remove('attack-forward');
+    defCard.classList.remove('hit-flash');
+
+    if(php<=0 || ehp<=0){
+      const vencedorNome = (ehp<=0)?player.nome:enemy.nome;
+      setTimeout(()=>{ log(`🏁 ${vencedorNome} triunfa sobre o oponente!`); stopAuto(); },140);
+    }
+  }, roundDuration*0.6);
+}
+
+function narrarEmpate(){
+  const acoes = ["trocam golpes e recuam momentaneamente.","colidem sem vantagem clara.","ambos se esquivam e resetam posições."];
+  log(`⚔️ Ambos lutadores ${acoes[Math.floor(Math.random()*acoes.length)]}\n`);
+}
+
+function atualizarHPUI(){
+  document.getElementById('hp1').textContent=php;
+  document.getElementById('hp2').textContent=ehp;
+  document.getElementById('hpfill1').style.width=(php/5*100)+'%';
+  document.getElementById('hpfill2').style.width=(ehp/5*100)+'%';
+}
+
+function log(text){
+  const l=document.getElementById('log');
+  l.innerHTML=text+'\n'+l.innerHTML;
+}
+
+function toggleAuto(){
+  auto=!auto;
+  const btn=document.getElementById('autoBtn');
+  btn.textContent=auto?'Auto: ON':'Auto: OFF';
+  if(auto){
+    timer=setInterval(()=>{
+      if(php<=0 || ehp<=0){ stopAuto(); return; }
+      proximaRodada();
+    }, roundDuration+140);
+  } else stopAuto();
+}
+function stopAuto(){ auto=false; clearInterval(timer); document.getElementById('autoBtn').textContent='Auto: OFF'; }
+
+function proximaRodadaButton(){
+  document.getElementById('roundBtn').disabled=true;
+  proximaRodada();
+  setTimeout(()=>{ document.getElementById('roundBtn').disabled=false; }, roundDuration+160);
+}
+
+function resetTudo(){
+  stopAuto();
+  player=null; enemy=null; php=5; ehp=5;
+  document.getElementById('arena').style.display='none';
+  document.getElementById('startBtn').disabled=true;
+  document.getElementById('autoBtn').disabled=true;
+  document.getElementById('log').innerHTML='Log de combate aparecerá aqui.';
+  document.querySelectorAll('.card').forEach(c=>c.classList.remove('selected-player','selected-enemy'));
+  renderSelecao();
+}
+
+document.getElementById('startBtn').addEventListener('click',iniciarBatalha);
+document.getElementById('autoBtn').disabled=true;
+</script>
+</body>
+</html>
